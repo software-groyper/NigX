@@ -28,6 +28,7 @@ import kotlin.coroutines.jvm.internal.ContinuationImpl;
 
 public final class AccountLocationFilter implements SettingsValueValidator {
     private static final String SETTING = "newx.content.blocked_account_locations";
+    private static final String DEFAULT_RULES = "[\"North America\"]";
     private static final long LOCATION_TTL = 24 * 60 * 60_000L;
     private static final long UNKNOWN_TTL = 10 * 60_000L;
     private static final long MIN_LOOKUP_INTERVAL = 5_000L;
@@ -61,7 +62,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
                 && !surface.equals("CONVERSATION") && !surface.equals("HIDDEN_REPLIES")
                 && !surface.equals("SEARCH_TOP") && !surface.equals("SEARCH_LATEST") && !surface.equals("SEARCH_MEDIA")
                 && !surface.startsWith("USER_PROFILE_")) return Collections.emptySet();
-        String input = SettingsRegistry.getStringOrDefault(SETTING, "[]");
+        String input = SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES);
         if (!lastInput.equals(input)) {
             try {
                 lastRules = parse(input);
@@ -100,7 +101,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
         String id;
         synchronized (AccountLocationFilter.class) {
             lookupScheduled = false;
-            if (!lastInput.equals(SettingsRegistry.getStringOrDefault(SETTING, "[]"))) {
+            if (!lastInput.equals(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES))) {
                 QUEUE.clear();
                 return;
             }
@@ -134,7 +135,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
 
     public static synchronized void recordLocation(String authorId, String label) {
         if (authorId == null || !authorId.matches("[0-9]{1,19}")
-                || "[]".equals(SettingsRegistry.getStringOrDefault(SETTING, "[]"))) return;
+                || "[]".equals(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES))) return;
         String code = locationCode(label);
         cache(authorId, code);
     }

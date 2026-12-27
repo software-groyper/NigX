@@ -1,100 +1,69 @@
 # NigX
 
-NigX is a [Morphe](https://morphe.software/) patch bundle for X on Android, based on [Piko v3.13.0](https://github.com/crimera/piko/tree/6cde4acca8dea302d0ec2ac4d1a7ed7f2230e421). It adds:
+### Groyper made **X** patch for **Android** 
 
-- **Account location filter** — hide posts by the country or region X reports in **About this Account**.
-- **Hide Elon Musk in For You** — dedicated toggle to hide Elon Musk’s posts in the For You feed.
-- **Remove promoted content** — upstream Piko ad filtering.
+Features in the patch:
 
-## Quick install (Android)
+- **Block posts by account country or region**
+- **Hide Elon Musk's posts** in *For You*
+- **Remove ads**
 
-> No pre-patched X APK is distributed in this repo because X’s APK is proprietary. Apply the `.mpp` patch bundle to your own X APK/APKM using Morphe Manager.
+> **Android 10 or newer only.** Does not work on iPhone yet.
 
-1. Download [`release/piko-feed-filters-3.13.0.mpp`](release/piko-feed-filters-3.13.0.mpp) and install [Morphe Manager](https://morphe.software/).
-2. In Morphe Manager, open **Patch bundles** and add the downloaded `.mpp` as a local patch source (see [Morphe’s guide](https://github.com/MorpheApp/morphe-manager/blob/main/docs/patch-sources.md)).
-3. Pick an Android X APK or APKM for a supported version (see [Compatibility](#compatibility) below).
-4. Enable the patches you want:
-   - **NewX: Clone** *(recommended — installs alongside the official X app)*
+---
+
+## How to install
+
+### Step 1: Download two things on your phone
+
+1. **Morphe Manager** — the app that installs the patch: [morphe.software](https://morphe.software/)
+2. **The patch file (`nigx.mpp`)** — click [`release/nigx.mpp`](release/nigx.mpp), then tap the **Download** button on GitHub.
+
+### Step 2: Download the X app file (`.apk` or `.apkm`)
+
+You need the **installer file** saved on your phone—not just the X app from the Play Store. You do **not** need regular X installed beforehand.
+
+1. Go to [APKMirror](https://www.apkmirror.com/apk/x-corp/x/) and download one of these exact versions:
+   **`12.48.1`** · **`12.49.0`** · **`12.50.0`** · **`12.53.0`**
+2. Save the `.apk` or `.apkm` file to your phone's **Downloads** folder. Do not install it yet.
+
+### Step 3: Add the patch to Morphe
+
+1. Open **Morphe Manager**.
+2. Tap **Patch bundles**.
+3. Add the **`nigx.mpp`** file you downloaded in Step 1.
+
+### Step 4: Patch and install X
+
+1. In Morphe Manager, select the **X app file** you downloaded in Step 2.
+2. Turn on the options you want:
+   - **NewX: Clone** *(recommended — keeps your normal X app too)*
    - **NewX: Remove ads**
    - **NewX: Hide Elon Musk in For You**
    - **NewX: Filter by account location**
-5. Patch and install from Morphe Manager.
-6. Open **NigX Settings → Content** in the patched app:
-   - Turn on **Hide Elon Musk in For You**, and/or
-   - Enter a JSON array such as `["IN", "BR", "South Asia"]` in **Blocked account countries and regions** (`[]` disables it).
+3. Tap **Patch**, wait for it to finish, then tap **Install**.
 
-See [`release/README.md`](release/README.md) for the short install card.
+### Step 5: Turn on your filters
 
-## Compatibility
-
-| Requirement | Supported |
-| --- | --- |
-| **Android OS** | **Android 10 (API 29) and newer** (`minSdk = 29`, compiled against SDK 36) |
-| **X (NewX) APK/APKM** | `12.48.1-prod.01`, `12.49.0-prod.01`, `12.50.0-prod.01`, `12.53.0-prod.01` |
-
-- Android 9 (API 28) and older are not supported for NewX.
-- X updates can break bytecode matching in `AccountLocationPatch.kt` or rename timeline enum values; see [docs/ACCOUNT_LOCATION.md](docs/ACCOUNT_LOCATION.md) for details (including notes on X `12.54.3`).
-
-## Repository layout
-
-Standard Gradle/Morphe paths are kept intact so `./gradlew buildAndroid` works out of the box.
-
-```text
-.
-├── release/                      # Ready-to-install .mpp bundle + quick install guide
-│   ├── piko-feed-filters-3.13.0.mpp
-│   └── README.md
-├── docs/                         # Full source diff vs Piko v3.13.0 & technical notes
-│   ├── piko-feed-filters.patch   # Combined diff of all NigX changes on Piko v3.13.0
-│   ├── ACCOUNT_LOCATION.md       # Lookup design, APK findings, and caveats
-│   ├── about_login_token_patch.md
-│   └── twitter_deep_links.md
-├── patches/                      # Kotlin Morphe patch definitions & Android resources
-│   └── src/main/kotlin/app/crimera/patches/newx/
-├── extensions/                   # Java code injected into the patched Android app
-│   └── newx/src/main/java/app/morphe/extension/newx/
-├── build.gradle.kts              # Root Gradle config
-├── settings.gradle.kts           # Gradle repositories & Morphe plugin config
-├── patches-bundle.json           # Morphe bundle metadata
-├── LICENSE                       # GPLv3 license
-└── NOTICE                        # Attribution notice (required by GPLv3 §7(b))
-```
-
-## Source code guide (what changed from Piko v3.13.0)
-
-Most of the 61 files in [`docs/piko-feed-filters.patch`](docs/piko-feed-filters.patch) are `Piko`/`NewX` → `NigX` branding and localization string updates. The actual feature code lives in these files:
-
-### New files
-
-| File | Purpose |
-| --- | --- |
-| [`patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/AccountLocationPatch.kt`](patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/AccountLocationPatch.kt) | Finds X’s `AboutProfile` lookup/mapper in bytecode and wires up hooks |
-| [`extensions/newx/src/main/java/app/morphe/extension/newx/timeline/AccountLocationFilter.java`](extensions/newx/src/main/java/app/morphe/extension/newx/timeline/AccountLocationFilter.java) | On-device lookup queue, cache, cooldowns, and country/region matching |
-| [`extensions/newx/src/test/java/app/morphe/extension/newx/timeline/AccountLocationFilterTest.java`](extensions/newx/src/test/java/app/morphe/extension/newx/timeline/AccountLocationFilterTest.java) | Unit tests for location parsing and matching |
-| [`extensions/newx/src/test/java/app/morphe/extension/newx/timeline/HideElonMuskTest.java`](extensions/newx/src/test/java/app/morphe/extension/newx/timeline/HideElonMuskTest.java) | Unit tests for the Elon Musk For You filter |
-
-### Modified functional files
-
-| File | Change |
-| --- | --- |
-| [`extensions/newx/src/main/java/app/morphe/extension/newx/timeline/NewXTimelineFilter.java`](extensions/newx/src/main/java/app/morphe/extension/newx/timeline/NewXTimelineFilter.java) | Integrates account location filtering and the Elon Musk author-ID (`44196397`) check into the timeline pass |
-| [`patches/src/main/kotlin/app/crimera/patches/newx/timeline/TimelineFilterPatch.kt`](patches/src/main/kotlin/app/crimera/patches/newx/timeline/TimelineFilterPatch.kt) | Passes `timelineType` into `filterTimelineItems` so feed-specific rules work |
-| [`patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/PostFilterPatch.kt`](patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/PostFilterPatch.kt) | Replaces the upstream keyword filter patch with `newXHideElonMuskPatch` |
-| [`patches/src/main/kotlin/app/crimera/patches/newx/misc/clone/ClonePatch.kt`](patches/src/main/kotlin/app/crimera/patches/newx/misc/clone/ClonePatch.kt) | Sets the default cloned app label to `NigX` |
-| [`extensions/newx/build.gradle.kts`](extensions/newx/build.gradle.kts) | Adds `compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")` for Kotlin coroutine types |
-| [`patches/src/main/resources/newx/settings/drawable/piko_ic_vector_settings_stroke.xml`](patches/src/main/resources/newx/settings/drawable/piko_ic_vector_settings_stroke.xml) | Updates the settings icon |
-
-For the full combined diff (including string/branding updates), open [`docs/piko-feed-filters.patch`](docs/piko-feed-filters.patch). For the account-location lookup design and limitations, see [`docs/ACCOUNT_LOCATION.md`](docs/ACCOUNT_LOCATION.md).
-
-## Building from source
-
-1. Set up the Android SDK and Gradle credentials per the [Morphe build documentation](https://github.com/MorpheApp/morphe-documentation). (Note: [`settings.gradle.kts`](settings.gradle.kts) pulls `piko-patches-library` and `morphe-bytecode` from GitHub Packages using `gpr.user`/`gpr.key` or `GITHUB_ACTOR`/`GITHUB_TOKEN`.)
-2. Run:
-   ```bash
-   ./gradlew buildAndroid
+1. Open the new X app called "NigX".
+2. Go to **NigX Settings → Content**.
+3. Flip on **Hide Elon Musk in For You** if you want
+4. And/or type countries or regions to block like this:
+   ```text
+   ["India", "Nigeria", "South Asia"]
    ```
-3. The built `.mpp` bundle is written under `patches/build/libs/`.
+   *(Leave it as `[]` to turn location blocking off.)*
 
-## License & attribution
+A lot of countries known for coalposting are disabled by default 😉
 
-This repository modifies [Piko v3.13.0](https://github.com/crimera/piko/tree/6cde4acca8dea302d0ec2ac4d1a7ed7f2230e421) and is licensed under the **GNU General Public License v3.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Retain `NOTICE` in all source and derivative distributions.
+---
+
+## For developers
+
+- **Patch source code:** [`patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/`](patches/src/main/kotlin/app/crimera/patches/newx/timeline/postfilter/)
+- **Filter logic:** [`AccountLocationFilter.java`](extensions/newx/src/main/java/app/morphe/extension/newx/timeline/AccountLocationFilter.java) · [`NewXTimelineFilter.java`](extensions/newx/src/main/java/app/morphe/extension/newx/timeline/NewXTimelineFilter.java)
+- **Full diff vs Piko v3.13.0:** [`docs/piko-feed-filters.patch`](docs/piko-feed-filters.patch)
+- **Technical notes:** [`docs/ACCOUNT_LOCATION.md`](docs/ACCOUNT_LOCATION.md)
+- **Rebuild:** `./gradlew buildAndroid` (output goes to `patches/build/libs/`)
+
+Based on [Piko v3.13.0](https://github.com/crimera/piko/tree/6cde4acca8dea302d0ec2ac4d1a7ed7f2230e421) · Licensed under **GPLv3** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

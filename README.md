@@ -17,21 +17,21 @@ Features in the patch:
 ### Step 1: Download two things on your phone
 
 1. **Morphe Manager** — the app that installs the patch: [morphe.software](https://morphe.software/)
-2. **The patch file (`nigx.mpp`)** — click [`release/nigx.mpp`](release/nigx.mpp), then tap the **Download** button on GitHub.
+2. **The patch file (`nigx.mpp`)** — scroll down to **Releases** section on this page, then tap on the latest version to download it
 
-### Step 2: Download the X app file (`.apk` or `.apkm`)
+### Step 2: Add the patch file to Morphe
+1. Tap **Sources**
+2. Tap **+**
+3. Select **patch source files**
+4. Select nigx.mpp from your **downloads** folder and press **add**
 
-You need the **installer file** saved on your phone—not just the X app from the Play Store. You do **not** need regular X installed beforehand.
+### Step 3: Install and patch X
+You need the **installer file** (.apk) not just the X app from the Play Store. You do **not** need regular X installed beforehand.
 
-1. Go to [APKMirror](https://www.apkmirror.com/apk/x-corp/x/) and download one of these exact versions:
-   **`12.48.1`** · **`12.49.0`** · **`12.50.0`** · **`12.53.0`**
-2. Save the `.apk` or `.apkm` file to your phone's **Downloads** folder. Do not install it yet.
-
-### Step 3: Add the patch to Morphe
-
-1. Open **Morphe Manager**.
-2. Tap **Patch bundles**.
-3. Add the **`nigx.mpp`** file you downloaded in Step 1.
+1. After adding nigx.mpp **X** should appear in the apps menu, open it
+2. Tap **Yes, help me find it**
+3. Download the **X .apk** file from **APKMirror.com**
+4. Select the **.apk** file and wait for it to apply the patches
 
 ### Step 4: Patch and install X
 
@@ -41,12 +41,15 @@ You need the **installer file** saved on your phone—not just the X app from th
    - **NewX: Remove ads**
    - **NewX: Hide Elon Musk in For You**
    - **NewX: Filter by account location**
-3. Tap **Patch**, wait for it to finish, then tap **Install**.
+3. Tap **Patch**, wait for it to finish
+4. If you still have the original X app on your phone Morphe will ask you to uninstall it so it can install NigX
+5. If prompted with changing the settings to allow installs, **allow**
+
 
 ### Step 5: Turn on your filters
-
-1. Open the new X app called "NigX".
-2. Go to **NigX Settings → Content**.
+1. Log into X
+1. Open the new X app called "NigX"
+2. Go to **NigX Settings → Content**
 3. Flip on **Hide Elon Musk in For You** if you want
 4. And/or type countries or regions to block like this:
    ```text
@@ -55,6 +58,7 @@ You need the **installer file** saved on your phone—not just the X app from th
    *(Leave it as `[]` to turn location blocking off.)*
 
 A lot of countries known for coalposting are disabled by default 😉
+Since NigX is built on top of Piko it also contains a lot of quality of life Piko patches. If you want to remove these you must enable **Expert Mode** inside the Morphe settings and individually disable the patches under X.
 
 ---
 

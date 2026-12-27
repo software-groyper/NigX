@@ -1,16 +1,24 @@
 package app.morphe.extension.newx.timeline;
 
+import android.content.Context;
 import android.os.SystemClock;
 import android.util.JsonReader;
 import android.util.JsonToken;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -20,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.crimera.settings.SettingsValueValidator;
+import app.morphe.extension.shared.Utils;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.CoroutineContext;
 import kotlin.coroutines.EmptyCoroutineContext;
@@ -29,14 +38,20 @@ import kotlin.coroutines.jvm.internal.ContinuationImpl;
 public final class AccountLocationFilter implements SettingsValueValidator {
     private static final String SETTING = "newx.content.blocked_account_locations";
     private static final String DEFAULT_RULES = "[\"North America\"]";
+    private static final String CACHE_FILE_NAME = "nigx_account_locations.cache";
+    private static final int MAX_CACHE_SIZE = 5_000;
     private static final long LOCATION_TTL = 24 * 60 * 60_000L;
     private static final long UNKNOWN_TTL = 10 * 60_000L;
     private static final long MIN_LOOKUP_INTERVAL = 5_000L;
     private static final long ERROR_COOLDOWN = 60_000L;
+    private static final long SAVE_DELAY_MS = 2_000L;
+    private static final Object FILE_LOCK = new Object();
     private static final Map<String, String> LABELS = locationLabels();
     private static final Map<String, Location> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static final ScheduledExecutorService LOOKUP = Executors.newSingleThreadScheduledExecutor();
     private static final Set<String> QUEUE = new LinkedHashSet<>();
+    private static boolean cacheLoaded;
+    private static boolean saveScheduled;
     private static boolean lookupScheduled;
     private static WeakReference<Object> repository = new WeakReference<>(null);
     private static String pendingId;
@@ -77,7 +92,8 @@ public final class AccountLocationFilter implements SettingsValueValidator {
 
     static synchronized boolean matches(String authorId, Set<String> rules) {
         if (authorId == null || !authorId.matches("[0-9]{1,19}") || rules.isEmpty()) return false;
-        long now = SystemClock.elapsedRealtime();
+        ensureCacheLoaded();
+        long now = System.currentTimeMillis();
         Location location = CACHE.get(authorId);
         if (location != null && location.expiresAt > now) {
             return location.code != null && matchesLocation(location.code, rules);
@@ -115,7 +131,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
             id = queued.next();
             queued.remove();
             Location cached = CACHE.get(id);
-            if (cached != null && cached.expiresAt > SystemClock.elapsedRealtime()) {
+            if (cached != null && cached.expiresAt > System.currentTimeMillis()) {
                 scheduleLookup();
                 return;
             }
@@ -127,8 +143,8 @@ public final class AccountLocationFilter implements SettingsValueValidator {
 
     public static synchronized void rememberRepository(Object instance) {
         if (repository.get() == instance) return;
+        ensureCacheLoaded();
         repository = new WeakReference<>(instance);
-        CACHE.clear();
         QUEUE.clear();
         pendingId = null;
     }
@@ -136,6 +152,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     public static synchronized void recordLocation(String authorId, String label) {
         if (authorId == null || !authorId.matches("[0-9]{1,19}")
                 || "[]".equals(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES))) return;
+        ensureCacheLoaded();
         String code = locationCode(label);
         cache(authorId, code);
     }
@@ -143,8 +160,8 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static synchronized void finish(Object source, String requestedId) {
         if (repository.get() != source || !requestedId.equals(pendingId)) return;
         pendingId = null;
-        if (!CACHE.containsKey(requestedId) || CACHE.get(requestedId).code == null
-                || CACHE.get(requestedId).expiresAt <= SystemClock.elapsedRealtime()) {
+        Location cached = CACHE.get(requestedId);
+        if (cached == null || cached.code == null || cached.expiresAt <= System.currentTimeMillis()) {
             cache(requestedId, null);
             nextLookup = Math.max(nextLookup, SystemClock.elapsedRealtime() + ERROR_COOLDOWN);
             QUEUE.clear();
@@ -153,8 +170,115 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     }
 
     private static void cache(String id, String code) {
-        CACHE.put(id, new Location(code, SystemClock.elapsedRealtime() + (code == null ? UNKNOWN_TTL : LOCATION_TTL)));
-        if (CACHE.size() > 2_000) CACHE.remove(CACHE.keySet().iterator().next());
+        long now = System.currentTimeMillis();
+        CACHE.put(id, new Location(code, now + (code == null ? UNKNOWN_TTL : LOCATION_TTL)));
+        while (CACHE.size() > MAX_CACHE_SIZE) CACHE.remove(CACHE.keySet().iterator().next());
+        if (code != null) scheduleSave();
+    }
+
+    private static void ensureCacheLoaded() {
+        if (cacheLoaded) return;
+        File file = cacheFile();
+        if (file == null) return;
+        cacheLoaded = true;
+        loadCacheFromFile(file, System.currentTimeMillis());
+    }
+
+    private static void scheduleSave() {
+        if (saveScheduled) return;
+        saveScheduled = true;
+        LOOKUP.schedule(AccountLocationFilter::flushCache, SAVE_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static void flushCache() {
+        File file;
+        synchronized (AccountLocationFilter.class) {
+            saveScheduled = false;
+            file = cacheFile();
+        }
+        if (file != null) saveCacheToFile(file, System.currentTimeMillis());
+    }
+
+    private static File cacheFile() {
+        try {
+            Context context = Utils.getContext();
+            if (context == null) return null;
+            File dir = context.getNoBackupFilesDir();
+            return dir == null ? null : new File(dir, CACHE_FILE_NAME);
+        } catch (RuntimeException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    static synchronized void loadCacheFromFile(File file, long now) {
+        if (file == null || !file.isFile()) return;
+        synchronized (FILE_LOCK) {
+            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int firstTab = line.indexOf('\t');
+                    int secondTab = firstTab < 0 ? -1 : line.indexOf('\t', firstTab + 1);
+                    if (firstTab <= 0 || secondTab <= firstTab + 1) continue;
+                    String id = line.substring(0, firstTab);
+                    String code = line.substring(firstTab + 1, secondTab);
+                    if (!id.matches("[0-9]{1,19}") || !code.matches("[A-Z]{2}|[0-9]{3}")) continue;
+                    long expiresAt;
+                    try {
+                        expiresAt = Long.parseLong(line.substring(secondTab + 1));
+                    } catch (NumberFormatException ignored) {
+                        continue;
+                    }
+                    if (expiresAt <= now) continue;
+                    CACHE.put(id, new Location(code, expiresAt));
+                    while (CACHE.size() > MAX_CACHE_SIZE) CACHE.remove(CACHE.keySet().iterator().next());
+                }
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    static void saveCacheToFile(File file, long now) {
+        if (file == null) return;
+        List<String> lines = new ArrayList<>();
+        synchronized (AccountLocationFilter.class) {
+            for (Map.Entry<String, Location> entry : CACHE.entrySet()) {
+                Location location = entry.getValue();
+                if (location == null || location.code == null || location.expiresAt <= now) continue;
+                lines.add(entry.getKey() + "\t" + location.code + "\t" + location.expiresAt);
+            }
+        }
+        synchronized (FILE_LOCK) {
+            File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+            try {
+                File parent = file.getParentFile();
+                if (parent != null && !parent.exists() && !parent.mkdirs()) return;
+                try (BufferedWriter writer = new BufferedWriter(new FileWriter(tmp))) {
+                    for (String line : lines) {
+                        writer.write(line);
+                        writer.newLine();
+                    }
+                }
+                if (!tmp.renameTo(file)) {
+                    if (file.delete() && tmp.renameTo(file)) return;
+                    tmp.delete();
+                }
+            } catch (IOException ignored) {
+                tmp.delete();
+            }
+        }
+    }
+
+    static synchronized void putCacheForTest(String id, String code, long expiresAt) {
+        CACHE.put(id, new Location(code, expiresAt));
+    }
+
+    static synchronized void clearCacheForTest() {
+        CACHE.clear();
+    }
+
+    static synchronized String cachedCodeForTest(String id, long now) {
+        Location location = CACHE.get(id);
+        return location != null && location.expiresAt > now ? location.code : null;
     }
 
     private static void request(Object source, String authorId) {

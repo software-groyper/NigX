@@ -5,6 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Set;
 
 import org.junit.Test;
@@ -29,5 +32,63 @@ public final class AccountLocationFilterTest {
         assertTrue(AccountLocationFilter.matchesLocation("034", Set.of("034")));
         assertTrue(AccountLocationFilter.matchesLocation("IN", Set.of("034")));
         assertFalse(AccountLocationFilter.matchesLocation("GB", Set.of("034")));
+    }
+
+    @Test
+    public void savesAndReloadsValidCacheEntriesOnly() throws Exception {
+        File dir = Files.createTempDirectory("location-cache-test").toFile();
+        File file = new File(dir, "nigx_account_locations.cache");
+        long now = 1_000_000L;
+        try {
+            AccountLocationFilter.clearCacheForTest();
+            AccountLocationFilter.putCacheForTest("12345", "US", now + 60_000L);
+            AccountLocationFilter.putCacheForTest("67890", "034", now + 60_000L);
+            AccountLocationFilter.putCacheForTest("11111", null, now + 60_000L);
+            AccountLocationFilter.putCacheForTest("22222", "BR", now - 1L);
+
+            AccountLocationFilter.saveCacheToFile(file, now);
+
+            AccountLocationFilter.clearCacheForTest();
+            AccountLocationFilter.loadCacheFromFile(file, now);
+
+            assertEquals("US", AccountLocationFilter.cachedCodeForTest("12345", now));
+            assertEquals("034", AccountLocationFilter.cachedCodeForTest("67890", now));
+            assertNull(AccountLocationFilter.cachedCodeForTest("11111", now));
+            assertNull(AccountLocationFilter.cachedCodeForTest("22222", now));
+        } finally {
+            AccountLocationFilter.clearCacheForTest();
+            file.delete();
+            dir.delete();
+        }
+    }
+
+    @Test
+    public void ignoresMalformedAndExpiredLinesWhenLoadingCache() throws Exception {
+        File dir = Files.createTempDirectory("location-cache-malformed").toFile();
+        File file = new File(dir, "nigx_account_locations.cache");
+        long now = 1_000_000L;
+        try {
+            Files.writeString(
+                    file.toPath(),
+                    "badline\n"
+                            + "abc\tUS\t" + (now + 60_000L) + "\n"
+                            + "123\tINVALID\t" + (now + 60_000L) + "\n"
+                            + "456\tJP\tnotanumber\n"
+                            + "789\tDE\t" + (now - 1L) + "\n"
+                            + "999\tGB\t" + (now + 60_000L) + "\n",
+                    StandardCharsets.UTF_8
+            );
+            AccountLocationFilter.clearCacheForTest();
+            AccountLocationFilter.loadCacheFromFile(file, now);
+
+            assertNull(AccountLocationFilter.cachedCodeForTest("123", now));
+            assertNull(AccountLocationFilter.cachedCodeForTest("456", now));
+            assertNull(AccountLocationFilter.cachedCodeForTest("789", now));
+            assertEquals("GB", AccountLocationFilter.cachedCodeForTest("999", now));
+        } finally {
+            AccountLocationFilter.clearCacheForTest();
+            file.delete();
+            dir.delete();
+        }
     }
 }

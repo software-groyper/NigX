@@ -11,8 +11,14 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.StringReader;
 import java.lang.ref.WeakReference;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,6 +31,8 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.crimera.settings.SettingsValueValidator;
@@ -38,20 +46,34 @@ import kotlin.coroutines.jvm.internal.ContinuationImpl;
 public final class AccountLocationFilter implements SettingsValueValidator {
     private static final String SETTING = "newx.content.blocked_account_locations";
     private static final String DEFAULT_RULES = "[\"North America\"]";
+    private static final String CLOUD_CACHE_URL = "https://location-cache.nigx-cache.workers.dev";
     private static final String CACHE_FILE_NAME = "nigx_account_locations.cache";
-    private static final int MAX_CACHE_SIZE = 5_000;
-    private static final long LOCATION_TTL = 24 * 60 * 60_000L;
+    private static final int MAX_CACHE_SIZE = 50_000;
+    private static final int MAX_CLOUD_LOOKUP_BATCH = 100;
+    private static final int MAX_CLOUD_REPORT_BATCH = 50;
+    private static final int MAX_CLOUD_MISSES = 10_000;
+    private static final int CLOUD_TIMEOUT_MS = 5_000;
+    private static final long LOCATION_TTL = 60L * 24 * 60 * 60_000L;
     private static final long UNKNOWN_TTL = 10 * 60_000L;
     private static final long MIN_LOOKUP_INTERVAL = 5_000L;
     private static final long ERROR_COOLDOWN = 60_000L;
     private static final long SAVE_DELAY_MS = 2_000L;
+    private static final long CLOUD_LOOKUP_DELAY_MS = 1_500L;
+    private static final long CLOUD_REPORT_DELAY_MS = 5_000L;
     private static final Object FILE_LOCK = new Object();
     private static final Map<String, String> LABELS = locationLabels();
     private static final Map<String, Location> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static final ScheduledExecutorService LOOKUP = Executors.newSingleThreadScheduledExecutor();
+    private static final ScheduledExecutorService CLOUD = Executors.newSingleThreadScheduledExecutor();
     private static final Set<String> QUEUE = new LinkedHashSet<>();
+    private static final Set<String> CLOUD_QUEUE = new LinkedHashSet<>();
+    private static final Set<String> CLOUD_PENDING = new LinkedHashSet<>();
+    private static final Set<String> CLOUD_MISSES = new LinkedHashSet<>();
+    private static final Map<String, String> CLOUD_REPORT_QUEUE = new LinkedHashMap<>();
     private static boolean cacheLoaded;
     private static boolean saveScheduled;
+    private static boolean cloudLookupScheduled;
+    private static boolean cloudReportScheduled;
     private static boolean lookupScheduled;
     private static WeakReference<Object> repository = new WeakReference<>(null);
     private static String pendingId;
@@ -86,7 +108,10 @@ public final class AccountLocationFilter implements SettingsValueValidator {
             }
             lastInput = input;
         }
-        if (lastRules.isEmpty()) QUEUE.clear();
+        if (lastRules.isEmpty()) {
+            QUEUE.clear();
+            CLOUD_QUEUE.clear();
+        }
         return lastRules;
     }
 
@@ -98,7 +123,11 @@ public final class AccountLocationFilter implements SettingsValueValidator {
         if (location != null && location.expiresAt > now) {
             return location.code != null && matchesLocation(location.code, rules);
         }
-        if (repository.get() != null && !authorId.equals(pendingId) && QUEUE.size() < 24) {
+        if (!CLOUD_MISSES.contains(authorId) && !CLOUD_PENDING.contains(authorId) && CLOUD_QUEUE.size() < 500) {
+            CLOUD_QUEUE.add(authorId);
+            scheduleCloudLookup();
+        } else if (CLOUD_MISSES.contains(authorId) && repository.get() != null
+                && !authorId.equals(pendingId) && QUEUE.size() < 24) {
             QUEUE.add(authorId);
             scheduleLookup();
         }
@@ -162,7 +191,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
         pendingId = null;
         Location cached = CACHE.get(requestedId);
         if (cached == null || cached.code == null || cached.expiresAt <= System.currentTimeMillis()) {
-            cache(requestedId, null);
+            cache(requestedId, null, true);
             nextLookup = Math.max(nextLookup, SystemClock.elapsedRealtime() + ERROR_COOLDOWN);
             QUEUE.clear();
         }
@@ -170,10 +199,164 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     }
 
     private static void cache(String id, String code) {
+        cache(id, code, false);
+    }
+
+    private static void cache(String id, String code, boolean fromCloud) {
         long now = System.currentTimeMillis();
         CACHE.put(id, new Location(code, now + (code == null ? UNKNOWN_TTL : LOCATION_TTL)));
         while (CACHE.size() > MAX_CACHE_SIZE) CACHE.remove(CACHE.keySet().iterator().next());
-        if (code != null) scheduleSave();
+        if (code != null) {
+            CLOUD_MISSES.remove(id);
+            scheduleSave();
+            if (!fromCloud && CLOUD_REPORT_QUEUE.size() < 500) {
+                CLOUD_REPORT_QUEUE.put(id, code);
+                scheduleCloudReport();
+            }
+        }
+    }
+
+    private static synchronized void scheduleCloudLookup() {
+        if (cloudLookupScheduled || CLOUD_QUEUE.isEmpty()) return;
+        cloudLookupScheduled = true;
+        CLOUD.schedule(AccountLocationFilter::runCloudLookup, CLOUD_LOOKUP_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static void runCloudLookup() {
+        List<String> batch = new ArrayList<>();
+        synchronized (AccountLocationFilter.class) {
+            cloudLookupScheduled = false;
+            var it = CLOUD_QUEUE.iterator();
+            while (it.hasNext() && batch.size() < MAX_CLOUD_LOOKUP_BATCH) {
+                String id = it.next();
+                it.remove();
+                Location cached = CACHE.get(id);
+                if (cached != null && cached.expiresAt > System.currentTimeMillis()) continue;
+                batch.add(id);
+                CLOUD_PENDING.add(id);
+            }
+        }
+        if (batch.isEmpty()) return;
+
+        Map<String, String> found = Collections.emptyMap();
+        try {
+            StringBuilder body = new StringBuilder("{\"ids\":[");
+            for (int i = 0; i < batch.size(); i++) {
+                if (i > 0) body.append(',');
+                body.append('"').append(batch.get(i)).append('"');
+            }
+            body.append("]}");
+            String response = postJson(CLOUD_CACHE_URL + "/v1/lookup", body.toString());
+            if (response != null) found = parseLookupResponse(response);
+        } catch (IOException | RuntimeException ignored) {
+        }
+
+        synchronized (AccountLocationFilter.class) {
+            for (String id : batch) {
+                CLOUD_PENDING.remove(id);
+                String code = found.get(id);
+                if (code != null) {
+                    cache(id, code, true);
+                } else {
+                    if (CLOUD_MISSES.size() >= MAX_CLOUD_MISSES) {
+                        var oldest = CLOUD_MISSES.iterator();
+                        if (oldest.hasNext()) {
+                            oldest.next();
+                            oldest.remove();
+                        }
+                    }
+                    CLOUD_MISSES.add(id);
+                    if (repository.get() != null && !id.equals(pendingId) && QUEUE.size() < 24) {
+                        QUEUE.add(id);
+                    }
+                }
+            }
+            scheduleLookup();
+            scheduleCloudLookup();
+        }
+    }
+
+    private static synchronized void scheduleCloudReport() {
+        if (cloudReportScheduled || CLOUD_REPORT_QUEUE.isEmpty()) return;
+        cloudReportScheduled = true;
+        CLOUD.schedule(AccountLocationFilter::runCloudReport, CLOUD_REPORT_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static void runCloudReport() {
+        List<Map.Entry<String, String>> batch = new ArrayList<>();
+        synchronized (AccountLocationFilter.class) {
+            cloudReportScheduled = false;
+            var it = CLOUD_REPORT_QUEUE.entrySet().iterator();
+            while (it.hasNext() && batch.size() < MAX_CLOUD_REPORT_BATCH) {
+                batch.add(it.next());
+                it.remove();
+            }
+        }
+        if (batch.isEmpty()) return;
+
+        try {
+            StringBuilder body = new StringBuilder("{\"entries\":[");
+            for (int i = 0; i < batch.size(); i++) {
+                if (i > 0) body.append(',');
+                Map.Entry<String, String> entry = batch.get(i);
+                body.append("{\"id\":\"").append(entry.getKey())
+                        .append("\",\"code\":\"").append(entry.getValue()).append("\"}");
+            }
+            body.append("]}");
+            postJson(CLOUD_CACHE_URL + "/v1/report", body.toString());
+        } catch (IOException | RuntimeException ignored) {
+        }
+
+        synchronized (AccountLocationFilter.class) {
+            scheduleCloudReport();
+        }
+    }
+
+    private static String postJson(String endpoint, String jsonBody) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(CLOUD_TIMEOUT_MS);
+            conn.setReadTimeout(CLOUD_TIMEOUT_MS);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(payload);
+            }
+            int status = conn.getResponseCode();
+            if (status < 200 || status >= 300) return null;
+            InputStream stream = conn.getInputStream();
+            if (stream == null) return null;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                StringBuilder out = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) out.append(line);
+                return out.toString();
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static final Pattern LOCATION_PAIR = Pattern.compile("\"([0-9]{1,19})\"\\s*:\\s*\"([A-Z]{2}|[0-9]{3})\"");
+
+    static Map<String, String> parseLookupResponse(String json) {
+        Map<String, String> result = new HashMap<>();
+        if (json == null || json.isEmpty()) return result;
+        int key = json.indexOf("\"locations\"");
+        if (key < 0) return result;
+        int colon = json.indexOf(':', key + 11);
+        if (colon < 0) return result;
+        int open = json.indexOf('{', colon + 1);
+        if (open < 0) return result;
+        int close = json.indexOf('}', open + 1);
+        if (close < 0) return result;
+        Matcher matcher = LOCATION_PAIR.matcher(json.substring(open + 1, close));
+        while (matcher.find()) {
+            result.put(matcher.group(1), matcher.group(2));
+        }
+        return result;
     }
 
     private static void ensureCacheLoaded() {

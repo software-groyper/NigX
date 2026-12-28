@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.Test;
@@ -90,5 +91,19 @@ public final class AccountLocationFilterTest {
             file.delete();
             dir.delete();
         }
+    }
+
+    @Test
+    public void parsesValidCloudLookupResponseAndSkipsInvalidEntries() {
+        Map<String, String> parsed = AccountLocationFilter.parseLookupResponse(
+                "{\"locations\":{\"44196397\":\"US\",\"12345\":\"034\",\"bad\":\"US\",\"67890\":\"INVALID\",\"111\":123},\"extra\":true}"
+        );
+        assertEquals("US", parsed.get("44196397"));
+        assertEquals("034", parsed.get("12345"));
+        assertNull(parsed.get("bad"));
+        assertNull(parsed.get("67890"));
+        assertNull(parsed.get("111"));
+        assertEquals(2, parsed.size());
+        assertTrue(AccountLocationFilter.parseLookupResponse("not-json").isEmpty());
     }
 }

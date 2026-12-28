@@ -106,4 +106,33 @@ public final class AccountLocationFilterTest {
         assertEquals(2, parsed.size());
         assertTrue(AccountLocationFilter.parseLookupResponse("not-json").isEmpty());
     }
+
+    @Test
+    public void onlyPausesQueueOnActualErrorsOrUnobservedResponses() {
+        assertFalse(AccountLocationFilter.shouldPauseOnFinish(false, true));
+        assertTrue(AccountLocationFilter.shouldPauseOnFinish(true, true));
+        assertTrue(AccountLocationFilter.shouldPauseOnFinish(true, false));
+        assertTrue(AccountLocationFilter.shouldPauseOnFinish(false, false));
+    }
+
+    @Test
+    public void recognizesCommonEnglishCountryAliases() {
+        assertEquals("MM", AccountLocationFilter.locationCode("Myanmar"));
+        assertEquals("PS", AccountLocationFilter.locationCode("Palestine"));
+        assertEquals("CD", AccountLocationFilter.locationCode("Democratic Republic of the Congo"));
+        assertEquals("CI", AccountLocationFilter.locationCode("Ivory Coast"));
+        assertEquals("CG", AccountLocationFilter.locationCode("Congo"));
+        assertEquals("ST", AccountLocationFilter.locationCode("Sao Tome and Principe"));
+        assertEquals("CV", AccountLocationFilter.locationCode("Cabo Verde"));
+        assertEquals("TR", AccountLocationFilter.locationCode("Turkey"));
+    }
+
+    @Test
+    public void treatsEmptyAndWhitespaceArraysAsDisabled() {
+        assertTrue(AccountLocationFilter.isDisabledInput(null));
+        assertTrue(AccountLocationFilter.isDisabledInput("[]"));
+        assertTrue(AccountLocationFilter.isDisabledInput("  [  ]  "));
+        assertFalse(AccountLocationFilter.isDisabledInput("[\"US\"]"));
+        assertFalse(AccountLocationFilter.isDisabledInput("invalid"));
+    }
 }

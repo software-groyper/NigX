@@ -37,7 +37,7 @@ val newXAccountLocationPatch =
     patch(
         name = "NewX: Filter by account location",
         description = "Hides posts by the country or region X reports in About This Account.",
-        default = false,
+        default = true,
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)

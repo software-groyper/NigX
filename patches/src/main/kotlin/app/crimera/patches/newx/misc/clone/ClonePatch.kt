@@ -46,7 +46,7 @@ val clonePatch = patch(
     name = "NewX: Clone",
     description = "Changes the package name and the app name. "
             + "This allows you to install the patched X alongside the original X or other patched X.",
-    default = false,
+    default = true,
 ) {
     unsupportedOnMount(default = false)
     compatibleWith(COMPATIBILITY_NEW_X)

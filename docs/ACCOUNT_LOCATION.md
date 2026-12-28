@@ -13,11 +13,13 @@ Select **NewX: Filter by account location** when applying the bundle in Morphe. 
 
 ### Lookup and caching behavior
 
-- Uses X’s existing by-ID profile repository and caches mapped responses in memory for the current process.
-- The background queue holds up to 24 IDs and starts at most one lookup every 5 seconds.
-- A failed or empty result clears the queue and pauses new lookups for at least 1 minute.
+- Stores up to **50,000** resolved `(authorId → code)` entries on device (`nigx_account_locations.cache` in `getNoBackupFilesDir()`) for **60 days**.
+- Queries the shared Cloudflare Worker + D1 cache (`https://location-cache.nigx-cache.workers.dev`) in batches of up to 90 IDs before falling back to X’s native `AboutProfileQuery`.
+- Uploads newly resolved `(id, code)` pairs from X back to the Worker in batches of up to 50.
+- The local X background queue holds up to 24 IDs and starts at most one lookup every 5 seconds.
+- Only actual lookup errors clear the X queue and pause for 1 minute; accounts with missing/empty labels keep the queue moving.
 - Also captures data from native **About this Account** requests.
-- No separate backend service or account credential configuration is used.
+- Current implementation checks the outer post author (`getPostAuthorId`); quoted post cards inside quote-posts are not collapsed separately yet.
 
 ### Coverage and fallback behavior
 

@@ -16,7 +16,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
-import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +49,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static final String CLOUD_CACHE_URL = "https://location-cache.nigx-cache.workers.dev";
     private static final String CACHE_FILE_NAME = "nigx_account_locations.cache";
     private static final int MAX_CACHE_SIZE = 50_000;
+    private static final int MAX_QUEUE_SIZE = 200;
     private static final int MAX_CLOUD_LOOKUP_BATCH = 90;
     private static final int MAX_CLOUD_REPORT_BATCH = 50;
     private static final int MAX_CLOUD_MISSES = 10_000;
@@ -57,6 +57,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static final long LOCATION_TTL = 60L * 24 * 60 * 60_000L;
     private static final long UNKNOWN_TTL = 10 * 60_000L;
     private static final long MIN_LOOKUP_INTERVAL = 5_000L;
+    private static final long PENDING_TIMEOUT_MS = 20_000L;
     private static final long ERROR_COOLDOWN = 60_000L;
     private static final long CLOUD_ERROR_COOLDOWN = 60_000L;
     private static final long SAVE_DELAY_MS = 2_000L;
@@ -78,9 +79,10 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static boolean cloudLookupScheduled;
     private static boolean cloudReportScheduled;
     private static boolean lookupScheduled;
-    private static WeakReference<Object> repository = new WeakReference<>(null);
+    private static Object repository;
     private static String pendingId;
     private static boolean pendingObserved;
+    private static long pendingGeneration;
     private static long nextLookup;
     private static long cloudNextAttempt;
     private static String lastInput = "[]";
@@ -141,8 +143,8 @@ public final class AccountLocationFilter implements SettingsValueValidator {
                 && CLOUD_QUEUE.size() < 500) {
             CLOUD_QUEUE.add(authorId);
             scheduleCloudLookup();
-        } else if ((cloudCoolingDown || CLOUD_MISSES.contains(authorId)) && repository.get() != null
-                && !authorId.equals(pendingId) && QUEUE.size() < 24) {
+        } else if ((cloudCoolingDown || CLOUD_MISSES.contains(authorId))
+                && !authorId.equals(pendingId) && QUEUE.size() < MAX_QUEUE_SIZE) {
             QUEUE.add(authorId);
             scheduleLookup();
         }
@@ -150,7 +152,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     }
 
     private static synchronized void scheduleLookup() {
-        if (pendingId != null || lookupScheduled || QUEUE.isEmpty() || repository.get() == null) return;
+        if (pendingId != null || lookupScheduled || QUEUE.isEmpty() || repository == null) return;
         lookupScheduled = true;
         long delay = Math.max(0, nextLookup - SystemClock.elapsedRealtime());
         LOOKUP.schedule(AccountLocationFilter::nextRequest, delay, TimeUnit.MILLISECONDS);
@@ -159,13 +161,14 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static void nextRequest() {
         Object source;
         String id;
+        long generation;
         synchronized (AccountLocationFilter.class) {
             lookupScheduled = false;
-            if (!lastInput.equals(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES))) {
+            if (isDisabledInput(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES))) {
                 QUEUE.clear();
                 return;
             }
-            source = repository.get();
+            source = repository;
             if (source == null || QUEUE.isEmpty() || pendingId != null) return;
             if (SystemClock.elapsedRealtime() < nextLookup) {
                 scheduleLookup();
@@ -181,18 +184,26 @@ public final class AccountLocationFilter implements SettingsValueValidator {
             }
             pendingId = id;
             pendingObserved = false;
+            generation = ++pendingGeneration;
             nextLookup = SystemClock.elapsedRealtime() + MIN_LOOKUP_INTERVAL;
+            LOOKUP.schedule(() -> onPendingTimeout(source, id, generation), PENDING_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         }
         request(source, id);
     }
 
+    private static synchronized void onPendingTimeout(Object source, String id, long generation) {
+        if (pendingGeneration != generation || !id.equals(pendingId)) return;
+        finish(source, id, true);
+    }
+
     public static synchronized void rememberRepository(Object instance) {
-        if (repository.get() == instance) return;
+        if (instance == null || repository == instance) return;
         ensureCacheLoaded();
-        repository = new WeakReference<>(instance);
-        QUEUE.clear();
+        repository = instance;
         pendingId = null;
         pendingObserved = false;
+        pendingGeneration++;
+        scheduleLookup();
     }
 
     static boolean isDisabledInput(String value) {
@@ -223,14 +234,14 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     }
 
     private static synchronized void finish(Object source, String requestedId, boolean failed) {
-        if (repository.get() != source || !requestedId.equals(pendingId)) return;
+        if (repository != source || !requestedId.equals(pendingId)) return;
         boolean observed = pendingObserved;
         pendingId = null;
         pendingObserved = false;
+        pendingGeneration++;
         if (shouldPauseOnFinish(failed, observed)) {
             cache(requestedId, null, true);
             nextLookup = Math.max(nextLookup, SystemClock.elapsedRealtime() + ERROR_COOLDOWN);
-            QUEUE.clear();
         }
         scheduleLookup();
     }
@@ -317,7 +328,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
                         }
                         CLOUD_MISSES.add(id);
                     }
-                    if (repository.get() != null && !id.equals(pendingId) && QUEUE.size() < 24) {
+                    if (!id.equals(pendingId) && QUEUE.size() < MAX_QUEUE_SIZE) {
                         QUEUE.add(id);
                     }
                 }

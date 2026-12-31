@@ -16,6 +16,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +39,8 @@ import java.util.regex.Pattern;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.crimera.settings.SettingsValueValidator;
 import app.morphe.extension.shared.Utils;
+import app.morphe.extension.shared.settings.Setting;
+import app.morphe.extension.shared.settings.StringSetting;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.CoroutineContext;
 import kotlin.coroutines.EmptyCoroutineContext;
@@ -64,7 +68,30 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static final long CLOUD_LOOKUP_DELAY_MS = 1_500L;
     private static final long CLOUD_REPORT_DELAY_MS = 5_000L;
     private static final Object FILE_LOCK = new Object();
+    private static final String GLOBE_EMOJI = "\uD83C\uDF10";
+    private static final String[][] CANONICAL_REGIONS = {
+            {"Africa", "002"},
+            {"Asia", "142"},
+            {"Caribbean", "029"},
+            {"Central America", "013"},
+            {"Central Asia", "143"},
+            {"East Asia", "030"},
+            {"Eastern Europe", "151"},
+            {"Europe", "150"},
+            {"Latin America", "419"},
+            {"North Africa", "015"},
+            {"North America", "003"},
+            {"Oceania", "009"},
+            {"South America", "005"},
+            {"South Asia", "034"},
+            {"Southeast Asia", "035"},
+            {"Sub-Saharan Africa", "202"},
+            {"Western Asia", "145"},
+            {"Western Europe", "155"}
+    };
+    private static final Map<String, String> REGION_NAMES = regionNames();
     private static final Map<String, String> LABELS = locationLabels();
+    private static final List<LocationOption> CATALOG = buildLocationCatalog();
     private static final Map<String, Location> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static final ScheduledExecutorService LOOKUP = daemonExecutor("nigx-loc-lookup");
     private static final ScheduledExecutorService CLOUD = daemonExecutor("nigx-loc-cloud");
@@ -80,6 +107,7 @@ public final class AccountLocationFilter implements SettingsValueValidator {
     private static boolean cloudReportScheduled;
     private static boolean lookupScheduled;
     private static Object repository;
+    private static CoroutineContext emptyContext;
     private static String pendingId;
     private static boolean pendingObserved;
     private static long pendingGeneration;
@@ -539,9 +567,28 @@ public final class AccountLocationFilter implements SettingsValueValidator {
         return location != null && location.expiresAt > now ? location.code : null;
     }
 
+    private static CoroutineContext emptyCoroutineContext() {
+        if (emptyContext != null) return emptyContext;
+        try {
+            for (Field field : EmptyCoroutineContext.class.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) && field.getType() == EmptyCoroutineContext.class) {
+                    field.setAccessible(true);
+                    Object value = field.get(null);
+                    if (value instanceof CoroutineContext ctx) {
+                        emptyContext = ctx;
+                        return ctx;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        return EmptyCoroutineContext.INSTANCE;
+    }
+
     private static void request(Object source, String authorId) {
+        final CoroutineContext context = emptyCoroutineContext();
         Continuation<Object> completion = new Continuation<>() {
-            @Override public CoroutineContext getContext() { return EmptyCoroutineContext.INSTANCE; }
+            @Override public CoroutineContext getContext() { return context; }
             @Override public void resumeWith(Object result) {
                 boolean failed = result != null && result.getClass().getName().endsWith("Result$Failure");
                 finish(source, authorId, failed);
@@ -551,7 +598,8 @@ public final class AccountLocationFilter implements SettingsValueValidator {
             ContinuationImpl continuation = new ContinuationImpl(completion) {
                 @Override protected Object invokeSuspend(Object result) { return result; }
             };
-            if (lookupById(source, authorId, continuation) != CoroutineSingletons.COROUTINE_SUSPENDED) {
+            Object ret = lookupById(source, authorId, continuation);
+            if (!(ret instanceof CoroutineSingletons)) {
                 finish(source, authorId, false);
             }
         } catch (RuntimeException | LinkageError ignored) {
@@ -616,6 +664,141 @@ public final class AccountLocationFilter implements SettingsValueValidator {
         };
     }
 
+    static final class LocationOption {
+        final String code;
+        final String displayName;
+        final String emoji;
+        final boolean region;
+        final String searchText;
+
+        LocationOption(String code, String displayName, String emoji, boolean region, String searchText) {
+            this.code = code;
+            this.displayName = displayName;
+            this.emoji = emoji;
+            this.region = region;
+            this.searchText = searchText;
+        }
+    }
+
+    static List<LocationOption> locationCatalog() {
+        return CATALOG;
+    }
+
+    static String flagEmoji(String code) {
+        if (code != null && code.length() == 2) {
+            char first = code.charAt(0);
+            char second = code.charAt(1);
+            if (first >= 'A' && first <= 'Z' && second >= 'A' && second <= 'Z') {
+                int cp1 = 0x1F1E6 + (first - 'A');
+                int cp2 = 0x1F1E6 + (second - 'A');
+                return new String(Character.toChars(cp1)) + new String(Character.toChars(cp2));
+            }
+        }
+        return GLOBE_EMOJI;
+    }
+
+    static Set<String> readBlockedCodes() {
+        if (!SettingsRegistry.isLoaded()) {
+            SettingsRegistry.load();
+        }
+        return parseBlockedCodes(SettingsRegistry.getStringOrDefault(SETTING, DEFAULT_RULES));
+    }
+
+    static void writeBlockedCodes(Set<String> codes) {
+        if (!SettingsRegistry.isLoaded()) {
+            SettingsRegistry.load();
+        }
+        Setting<?> setting = SettingsRegistry.settingOrNull(SETTING);
+        if (setting instanceof StringSetting text) {
+            text.save(serializeBlockedCodes(codes));
+        }
+    }
+
+    static Set<String> parseBlockedCodes(String json) {
+        try {
+            return new LinkedHashSet<>(parse(json));
+        } catch (IOException | IllegalArgumentException | IllegalStateException ignored) {
+            return new LinkedHashSet<>();
+        }
+    }
+
+    static String serializeBlockedCodes(Set<String> codes) {
+        if (codes == null || codes.isEmpty()) return DEFAULT_RULES;
+        StringBuilder out = new StringBuilder("[");
+        boolean first = true;
+        for (String code : codes) {
+            String value = serializationValue(code);
+            if (value == null) continue;
+            if (!first) out.append(',');
+            first = false;
+            out.append('"').append(value).append('"');
+        }
+        out.append(']');
+        return out.toString();
+    }
+
+    private static String serializationValue(String code) {
+        if (code == null) return null;
+        String regionName = REGION_NAMES.get(code);
+        if (regionName != null) return regionName;
+        if (code.length() == 2 && code.equals(LABELS.get(normalize(code)))) {
+            return code;
+        }
+        return null;
+    }
+
+    private static Map<String, String> regionNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (String[] region : CANONICAL_REGIONS) {
+            names.put(region[1], region[0]);
+        }
+        return Collections.unmodifiableMap(names);
+    }
+
+    private static List<LocationOption> buildLocationCatalog() {
+        Map<String, StringBuilder> aliasesByCode = new HashMap<>();
+        for (Map.Entry<String, String> entry : LABELS.entrySet()) {
+            aliasesByCode.computeIfAbsent(entry.getValue(), ignored -> new StringBuilder())
+                    .append(' ')
+                    .append(entry.getKey());
+        }
+
+        List<LocationOption> regions = new ArrayList<>(CANONICAL_REGIONS.length);
+        for (String[] region : CANONICAL_REGIONS) {
+            String canonicalName = region[0];
+            String code = region[1];
+            String displayName = "145".equals(code) ? "Western Asia (Middle East)" : canonicalName;
+            String search = buildSearchText(displayName, code, aliasesByCode.get(code));
+            regions.add(new LocationOption(code, displayName, GLOBE_EMOJI, true, search));
+        }
+        regions.sort((left, right) -> left.displayName.compareToIgnoreCase(right.displayName));
+
+        String[] isoCountries = Locale.getISOCountries();
+        List<LocationOption> countries = new ArrayList<>(isoCountries.length);
+        for (String code : isoCountries) {
+            Locale locale = new Locale.Builder().setRegion(code).build();
+            String displayName = locale.getDisplayCountry(Locale.ENGLISH);
+            if (displayName.isEmpty()) displayName = code;
+            String search = buildSearchText(displayName, code, aliasesByCode.get(code));
+            countries.add(new LocationOption(code, displayName, flagEmoji(code), false, search));
+        }
+        countries.sort((left, right) -> left.displayName.compareToIgnoreCase(right.displayName));
+
+        List<LocationOption> all = new ArrayList<>(regions.size() + countries.size());
+        all.addAll(regions);
+        all.addAll(countries);
+        return Collections.unmodifiableList(all);
+    }
+
+    private static String buildSearchText(String displayName, String code, StringBuilder aliases) {
+        StringBuilder search = new StringBuilder();
+        search.append(normalize(displayName)).append(' ').append(normalize(code));
+        if (aliases != null) {
+            search.append(aliases);
+        }
+        return search.toString();
+    }
+
     private static Map<String, String> locationLabels() {
         Map<String, String> labels = new HashMap<>();
         for (String code : Locale.getISOCountries()) {
@@ -623,28 +806,17 @@ public final class AccountLocationFilter implements SettingsValueValidator {
             Locale locale = new Locale.Builder().setRegion(code).build();
             labels.put(normalize(locale.getDisplayCountry(Locale.ENGLISH)), code);
         }
-        String[][] regions = {
-                {"Africa", "002"},
-                {"Asia", "142"},
-                {"Europe", "150"},
-                {"North America", "003"},
-                {"Latin America", "419"},
-                {"South America", "005"},
-                {"Central America", "013"},
-                {"Caribbean", "029"},
-                {"Oceania", "009"},
-                {"South Asia", "034"},
-                {"Southeast Asia", "035"},
-                {"East Asia", "030"},
-                {"Central Asia", "143"},
+        for (String[] region : CANONICAL_REGIONS) {
+            labels.put(normalize(region[0]), region[1]);
+        }
+        String[][] regionAliases = {
                 {"Middle East", "145"},
-                {"Western Asia", "145"},
-                {"North Africa", "015"},
-                {"Sub-Saharan Africa", "202"},
-                {"Western Europe", "155"},
-                {"Eastern Europe", "151"}
+                {"West Asia", "145"},
+                {"South East Asia", "035"},
+                {"West Europe", "155"},
+                {"East Europe", "151"}
         };
-        for (String[] region : regions) labels.put(normalize(region[0]), region[1]);
+        for (String[] region : regionAliases) labels.put(normalize(region[0]), region[1]);
         String[][] aliases = {
                 {"uk", "GB"},
                 {"usa", "US"},

@@ -133,8 +133,9 @@ val newXDefaultMediaTabPatch =
     patch(
         name = "NewX: Set default media tab",
         description = "Lets you choose the default sub-tab (Photos or Videos) for the NewX profile media tab.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(featureFlagPatch)

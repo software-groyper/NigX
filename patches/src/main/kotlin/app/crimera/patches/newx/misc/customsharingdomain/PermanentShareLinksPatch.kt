@@ -12,8 +12,9 @@ val newXPermanentShareLinksPatch =
     patch(
         name = "NewX: Permanent share links",
         description = "Uses stable account and post IDs in shared links when enabled.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

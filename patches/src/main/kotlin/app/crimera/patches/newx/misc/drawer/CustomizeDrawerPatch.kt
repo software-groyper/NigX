@@ -786,8 +786,9 @@ val customizeNewXDrawerPatch =
     patch(
         name = "NewX: Customize drawer items",
         description = "Lets you hide selected items from the NewX navigation drawer, and optionally add Messages and Grok shortcuts.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXSettingsPatch)

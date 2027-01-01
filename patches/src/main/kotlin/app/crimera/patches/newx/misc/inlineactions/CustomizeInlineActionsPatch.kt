@@ -40,8 +40,9 @@ val customizeNewXInlineActionsPatch =
     patch(
         name = "NewX: Customize inline actions",
         description = "Lets you hide selected actions from NewX post action bars.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXInlineActionModelResolutionPatch, newXInlineActionBarModelResolutionPatch)

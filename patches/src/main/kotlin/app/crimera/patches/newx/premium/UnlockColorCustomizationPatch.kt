@@ -181,6 +181,7 @@ val newXUnlockColorCustomizationPatch =
     patch(
         name = "NewX: Unlock color customization",
         description = "Unlocks the built-in app color selector for non-Premium users.",
+        default = false,
     ) {
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")

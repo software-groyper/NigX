@@ -16,8 +16,9 @@ val newXQualityOfLifeFeatureFlagsPatch =
     patch(
         name = "NewX: Enable quality-of-life feature flags",
         description = "Enables profile Photos and Videos tabs and sharing post screenshots.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(featureFlagPatch)

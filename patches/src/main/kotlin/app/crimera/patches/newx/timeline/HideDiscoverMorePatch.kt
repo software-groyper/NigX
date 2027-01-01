@@ -14,8 +14,9 @@ val newXHideDiscoverMorePatch =
     patch(
         name = "NewX: Hide Discover more",
         description = "Removes the Discover more module from post-detail timelines.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXTimelineModelAdapterPatch, newXTimelineFilterPatch)

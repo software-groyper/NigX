@@ -142,8 +142,9 @@ val newXDisableBlurPatch =
         name = "NewX: Disable blur effects",
         description =
             "Disables Haze blur in NewX Compose UI while preserving configured fallback tint and scrim effects.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

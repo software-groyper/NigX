@@ -498,8 +498,9 @@ val restoreTimelinePositionPatch =
     patch(
         name = "NewX: Restore timeline position",
         description = "Persists supported timeline positions, then restores them after the app process restarts.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

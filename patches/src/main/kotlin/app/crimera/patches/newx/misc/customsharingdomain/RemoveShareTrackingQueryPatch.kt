@@ -12,8 +12,9 @@ val newXRemoveShareTrackingQueryPatch =
     patch(
         name = "NewX: Remove share tracking parameters",
         description = "Adds a Links setting to remove the a= and s= attribution parameters from shared X URLs.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

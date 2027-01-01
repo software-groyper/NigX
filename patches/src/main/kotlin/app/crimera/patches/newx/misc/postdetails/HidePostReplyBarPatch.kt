@@ -345,8 +345,9 @@ val newXHidePostReplyBarPatch =
     patch(
         name = "NewX: Hide post reply bar",
         description = "Hides the persistent post-detail reply bar while keeping the compose button available.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

@@ -407,8 +407,9 @@ val newXDefaultReplySortingPatch =
     patch(
         name = "NewX: Set default reply sorting",
         description = "Lets you choose the default reply sorting order for NewX post detail.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

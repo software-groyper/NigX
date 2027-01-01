@@ -114,8 +114,9 @@ val customizeNewXMediaSheetPatch =
     patch(
         name = "NewX: Customize media menu items",
         description = "Lets you hide selected items from the NewX photo and video long-press menu.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

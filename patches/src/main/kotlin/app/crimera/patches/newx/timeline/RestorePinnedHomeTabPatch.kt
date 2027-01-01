@@ -82,8 +82,9 @@ val restorePinnedHomeTabPatch =
     patch(
         name = "NewX: Restore pinned home tab",
         description = "Reopens the pinned list, topic or community tab you last viewed when the app starts.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

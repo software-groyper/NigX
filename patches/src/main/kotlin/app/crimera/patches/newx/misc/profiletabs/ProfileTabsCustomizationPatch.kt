@@ -96,8 +96,9 @@ val customizeNewXProfileTabsPatch =
     patch(
         name = "NewX: Customize profile tabs",
         description = "Reorder and hide the tabs shown on profile screens.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXExtensionPatch)

@@ -137,8 +137,9 @@ val featureFlagPatch =
     patch(
         name = "NewX: Feature switch overrides",
         description = "Adds searchable, typed NewX feature switch overrides.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXExtensionPatch)

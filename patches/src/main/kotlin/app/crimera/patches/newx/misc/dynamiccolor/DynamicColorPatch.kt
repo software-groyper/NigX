@@ -221,8 +221,9 @@ val dynamicColorPatch =
         description =
             "Chooses between the original NewX colors and the Material You, high-contrast, " +
                 "and Dim themes.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXInlineActionModelResolutionPatch)

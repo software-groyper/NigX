@@ -614,6 +614,7 @@ val newXDownloadPatch =
     patch(
         name = "NewX: Unlock downloads",
         description = "Unlocks media downloads and offline video saving in NewX.",
+        default = false,
     ) {
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")

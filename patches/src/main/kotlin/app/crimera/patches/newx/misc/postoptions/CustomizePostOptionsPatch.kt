@@ -72,8 +72,9 @@ val customizeNewXPostOptionsPatch =
     patch(
         name = "NewX: Customize post menu items",
         description = "Lets you hide selected items from the NewX post menu.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXInlineActionModelResolutionPatch)

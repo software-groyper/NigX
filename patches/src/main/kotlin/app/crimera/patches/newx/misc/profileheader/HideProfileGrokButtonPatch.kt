@@ -37,8 +37,9 @@ val newXHideProfileGrokButtonPatch =
     patch(
         name = "NewX: Hide profile Grok button",
         description = "Hides the Grok button from NewX profile headers.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

@@ -141,8 +141,9 @@ val newXDisableVideoScrollingPatch =
         name = "NewX: Disable video player scrolling",
         description =
             "Disables vertical swipes in the NewX video player while keeping playback controls and other gestures available.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

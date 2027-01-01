@@ -74,8 +74,9 @@ val newXShowSensitiveMediaPatch =
     patch(
         name = "NewX: Show sensitive media",
         description = "Shows sensitive and age-restricted media without confirmation in NewX.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXPostMediaModelResolutionPatch)

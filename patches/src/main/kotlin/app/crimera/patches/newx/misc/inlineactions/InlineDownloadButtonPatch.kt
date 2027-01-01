@@ -110,8 +110,9 @@ val newXInlineDownloadButtonPatch =
         description =
             "Adds a Download button below NewX posts and saves media to a folder you choose, " +
                 "with a customizable filename template.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(

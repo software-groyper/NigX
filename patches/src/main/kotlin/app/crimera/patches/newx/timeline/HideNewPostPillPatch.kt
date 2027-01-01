@@ -36,8 +36,9 @@ val hideNewPostPillPatch =
     patch(
         name = "NewX: Hide new posts pill",
         description = "Hides the new posts pill in NewX timelines.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

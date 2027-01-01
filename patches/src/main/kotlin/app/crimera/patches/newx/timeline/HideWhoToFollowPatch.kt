@@ -14,8 +14,9 @@ val newXHideWhoToFollowPatch =
     patch(
         name = "NewX: Hide who to follow",
         description = "Hides recommended-user sections (\"Who to follow\") from NewX timelines and profile pages.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXTimelineModelAdapterPatch, newXTimelineFilterPatch)

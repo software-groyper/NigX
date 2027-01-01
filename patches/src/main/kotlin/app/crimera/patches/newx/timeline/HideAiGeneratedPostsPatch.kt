@@ -37,8 +37,9 @@ val newXHideAiGeneratedPostsPatch =
     patch(
         name = "NewX: Hide AI-generated posts",
         description = "Hides selected AI-generated posts from NewX timelines.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXTimelineModelAdapterPatch, newXPostModelResolutionPatch, newXTimelineFilterPatch)

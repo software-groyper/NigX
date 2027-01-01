@@ -1573,8 +1573,9 @@ val newXProfilePhotosGalleryPatch =
     patch(
         name = "NewX: Gallery profile Photos tab",
         description = "Replaces the profile Photos timeline with a three-column media gallery.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXExtensionPatch, newXDefaultMediaTabPatch, newXThumbnailCachePatch)

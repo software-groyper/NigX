@@ -14,6 +14,7 @@ val newXHideAdsPatch =
     patch(
         name = "NewX: Remove ads",
         description = "Filters promoted posts and modules from NewX timelines.",
+        default = true,
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)

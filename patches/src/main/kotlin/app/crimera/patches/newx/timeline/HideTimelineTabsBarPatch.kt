@@ -82,8 +82,9 @@ val newXHideTimelineTabsBarPatch =
     patch(
         name = "NewX: Hide timeline tabs bar",
         description = "Removes the For You and Following tabs bar from NewX home timelines, with an option to hide the add-tab (+) button.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

@@ -105,8 +105,9 @@ val newXHideSpacesBarPatch =
     patch(
         name = "NewX: Hide Spaces bar",
         description = "Hides the Spaces bar above NewX timelines.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

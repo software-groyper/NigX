@@ -194,8 +194,9 @@ val disableTimelineRefreshPatch =
     patch(
         name = "NewX: Disable automatic timeline refresh",
         description = "Prevents automatic timeline jumps on startup and foregrounding.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

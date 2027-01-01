@@ -114,8 +114,9 @@ val customizeNewXNavBarPatch =
     patch(
         name = "NewX: Customize navigation bar",
         description = "Reorder, hide, and replace NewX bottom navigation bar items.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXExtensionPatch)

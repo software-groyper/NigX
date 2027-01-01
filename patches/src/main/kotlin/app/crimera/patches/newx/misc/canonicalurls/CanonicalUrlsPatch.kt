@@ -118,8 +118,9 @@ val newXCanonicalUrlsPatch =
         name = "NewX: Open canonical URLs",
         description =
             "Opens the expanded (canonical) URL directly when clicking links instead of the shortened t.co link.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXPostModelResolutionPatch, newXExtensionPatch)

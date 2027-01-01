@@ -32,8 +32,9 @@ val newXHidePostDetailAuthorActionsPatch =
     patch(
         name = "NewX: Hide post author actions",
         description = "Hides the Follow and Message buttons for post authors on post details.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

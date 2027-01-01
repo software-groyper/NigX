@@ -83,8 +83,9 @@ val hidePremiumUpsellPatch =
     patch(
         name = "NewX: Hide premium upsell",
         description = "Hides the premium upsell chip from the NewX home top bar.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

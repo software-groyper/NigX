@@ -443,8 +443,9 @@ val newXNativeTextSelectionMenuPatch =
         name = "NewX: Native text selection menu",
         description =
             "Restores Android's native floating text selection menu with Share and standard PROCESS_TEXT actions.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
 

@@ -14,8 +14,9 @@ val newXHideVideosForYouPatch =
     patch(
         name = "NewX: Hide Videos for you",
         description = "Removes the Videos for you carousel from NewX timelines.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXTimelineModelAdapterPatch, newXTimelineFilterPatch)

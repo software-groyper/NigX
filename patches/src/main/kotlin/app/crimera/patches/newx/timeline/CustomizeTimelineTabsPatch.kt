@@ -62,8 +62,9 @@ val customizeNewXTimelineTabsPatch =
     patch(
         name = "NewX: Customize timeline tabs",
         description = "Lets you hide the For You or Following tab from the NewX home timeline.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(newXExtensionPatch)

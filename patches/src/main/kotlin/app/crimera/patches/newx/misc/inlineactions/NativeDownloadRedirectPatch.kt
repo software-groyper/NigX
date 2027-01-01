@@ -153,8 +153,9 @@ val newXNativeDownloadRedirectPatch =
             "Saves media downloaded with NewX's own download buttons, including the gallery " +
                 "viewer's Save button, into the folders chosen for the download feature, using " +
                 "the configured filename template.",
+        default = false,
     ) {
-        unsupportedOnMount()
+        unsupportedOnMount(default = false)
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
         dependsOn(

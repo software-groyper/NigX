@@ -14,6 +14,7 @@ val newXHideElonMuskPatch =
     patch(
         name = "NewX: Hide Elon Musk in For You",
         description = "Hides posts authored by Elon Musk in the For You home feed.",
+        default = true,
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)

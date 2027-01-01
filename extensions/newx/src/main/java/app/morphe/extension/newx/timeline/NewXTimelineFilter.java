@@ -999,7 +999,10 @@ private static Object filterTimelineItems(
         if (item == null) return FilterResult.keep(null);
         if (filterPromotedItems) {
             try {
-                if (isPromoted(item, modelAccess)) return FilterResult.remove();
+                if (isPromoted(item, modelAccess)) {
+                    if (modelAccess.isPost(item)) recordHiddenPost(item, modelAccess, null);
+                    return FilterResult.remove();
+                }
             } catch (RuntimeException exception) {
                 if (NewXLogger.isLoggingEnabled()) {
                     logDiagnostic("promoted-item check", exception, "item=" + describeValue(item));
@@ -1012,6 +1015,7 @@ private static Object filterTimelineItems(
                 String authorId = modelAccess.getPostAuthorId(item);
                 if ((hideElonMusk && "44196397".equals(authorId))
                         || AccountLocationFilter.matches(authorId, blockedLocations)) {
+                    recordHiddenPost(item, modelAccess, authorId);
                     return FilterResult.remove();
                 }
             }
@@ -1028,6 +1032,7 @@ private static Object filterTimelineItems(
             if (needKeyword || needVerifiedAuthor) {
                 try {
                     if (needVerifiedAuthor && isVerifiedAuthorToHide(item, verifiedTypesToHide, whitelist, modelAccess)) {
+                        recordHiddenPost(item, modelAccess, null);
                         return FilterResult.removeVerified();
                     }
                     String textForFilter = needContentKeyword ? modelAccess.getPostTextForFilter(item) : null;
@@ -1035,6 +1040,7 @@ private static Object filterTimelineItems(
                             ? modelAccess.getPostAuthorScreenName(item)
                             : null;
                     if (needKeyword && PostFilterMatcher.findMatchReason(textForFilter, authorScreenName, ruleSnapshot) != null) {
+                        recordHiddenPost(item, modelAccess, null);
                         return FilterResult.remove();
                     }
                 } catch (RuntimeException exception) {
@@ -1044,7 +1050,10 @@ private static Object filterTimelineItems(
                     throw exception;
                 }
             }
-            if (isAiGenerated(item, aiSourcesToHide, modelAccess)) return FilterResult.remove();
+            if (isAiGenerated(item, aiSourcesToHide, modelAccess)) {
+                recordHiddenPost(item, modelAccess, null);
+                return FilterResult.remove();
+            }
         }
         if (modelAccess.isModule(item)) {
             return filterModule(
@@ -1065,6 +1074,18 @@ private static Object filterTimelineItems(
             );
         }
         return FilterResult.keep(item);
+    }
+
+    private static void recordHiddenPost(Object post, TimelineModelAccess modelAccess, String knownAuthorId) {
+        try {
+            String postId = NewXUtils.identifierToString(modelAccess.getPostId(post));
+            if (postId == null || postId.isEmpty()) {
+                postId = modelAccess.getPostEntryId(post);
+            }
+            String authorId = knownAuthorId != null ? knownAuthorId : modelAccess.getPostAuthorId(post);
+            HiddenStatsStore.recordHidden(postId, authorId);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
     }
 
     private static boolean isVerifiedAuthorToHide(

@@ -8,6 +8,9 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -134,5 +137,54 @@ public final class AccountLocationFilterTest {
         assertTrue(AccountLocationFilter.isDisabledInput("  [  ]  "));
         assertFalse(AccountLocationFilter.isDisabledInput("[\"US\"]"));
         assertFalse(AccountLocationFilter.isDisabledInput("invalid"));
+    }
+
+    @Test
+    public void generatesFlagAndGlobeEmojis() {
+        assertEquals("\uD83C\uDDFA\uD83C\uDDF8", AccountLocationFilter.flagEmoji("US"));
+        assertEquals("\uD83C\uDDEE\uD83C\uDDF3", AccountLocationFilter.flagEmoji("IN"));
+        assertEquals("\uD83C\uDF10", AccountLocationFilter.flagEmoji("034"));
+        assertEquals("\uD83C\uDF10", AccountLocationFilter.flagEmoji(null));
+    }
+
+    @Test
+    public void catalogIncludesAllRegionsAndIsoCountriesAndRoundTrips() {
+        List<AccountLocationFilter.LocationOption> catalog = AccountLocationFilter.locationCatalog();
+        int regionCount = 0;
+        int countryCount = 0;
+        Set<String> allCodes = new LinkedHashSet<>();
+        for (AccountLocationFilter.LocationOption option : catalog) {
+            assertTrue(allCodes.add(option.code));
+            assertFalse(option.displayName.isEmpty());
+            if (option.region) {
+                regionCount++;
+                assertEquals("\uD83C\uDF10", option.emoji);
+            } else {
+                countryCount++;
+                assertEquals(AccountLocationFilter.flagEmoji(option.code), option.emoji);
+            }
+        }
+        assertEquals(18, regionCount);
+        assertEquals(Locale.getISOCountries().length, countryCount);
+
+        String serializedAll = AccountLocationFilter.serializeBlockedCodes(allCodes);
+        assertTrue(serializedAll.startsWith("[") && serializedAll.endsWith("]"));
+        assertTrue(serializedAll.length() <= 8_192);
+        Set<String> roundTripped = new LinkedHashSet<>();
+        for (String token : serializedAll.substring(1, serializedAll.length() - 1).split(",")) {
+            assertTrue(token.startsWith("\"") && token.endsWith("\""));
+            String label = token.substring(1, token.length() - 1);
+            String code = AccountLocationFilter.locationCode(label);
+            assertTrue("Unrecognized serialized label: " + label, code != null);
+            roundTripped.add(code);
+        }
+        assertEquals(allCodes, roundTripped);
+    }
+
+    @Test
+    public void serializesMixedCountryAndRegionSelections() {
+        Set<String> codes = new LinkedHashSet<>(List.of("IN", "US", "145", "034"));
+        assertEquals("[\"IN\",\"US\",\"Western Asia\",\"South Asia\"]", AccountLocationFilter.serializeBlockedCodes(codes));
+        assertEquals("[]", AccountLocationFilter.serializeBlockedCodes(Set.of()));
     }
 }

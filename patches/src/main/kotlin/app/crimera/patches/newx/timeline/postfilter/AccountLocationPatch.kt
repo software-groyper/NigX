@@ -13,6 +13,7 @@ import app.crimera.patches.newx.timeline.newXTimelineFilterPatch
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.Constants.EXTENSION_PACKAGE
 import app.crimera.patches.newx.utils.unsupportedOnMount
+import app.crimera.patches.settings.customScreen
 import app.crimera.patches.settings.input
 import app.crimera.patches.settings.settingStrings
 import app.morphe.patcher.patch.classDefForEach
@@ -26,6 +27,8 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val FILTER = "$EXTENSION_PACKAGE/timeline/AccountLocationFilter;"
+private const val PICKER_FRAGMENT = "$EXTENSION_PACKAGE/timeline/AccountLocationPickerFragment;"
+private const val STATS_FRAGMENT = "$EXTENSION_PACKAGE/timeline/HiddenStatsFragment;"
 private const val OBJECT = "Ljava/lang/Object;"
 private const val STRING = "Ljava/lang/String;"
 private const val CONTINUATION = "Lkotlin/coroutines/jvm/internal/ContinuationImpl;"
@@ -52,6 +55,19 @@ val newXAccountLocationPatch =
                     order = 401,
                     defaultValue = "[\"India\", \"Bangladesh\", \"Pakistan\", \"Nepal\", \"Sri Lanka\", \"Bhutan\", \"Afghanistan\", \"South Asia\", \"Indonesia\", \"Philippines\", \"Vietnam\", \"Cambodia\", \"Myanmar\", \"Laos\", \"Timor-Leste\", \"Southeast Asia\", \"Mongolia\", \"North Korea\", \"Uzbekistan\", \"Tajikistan\", \"Kyrgyzstan\", \"Turkmenistan\", \"Central Asia\", \"Iran\", \"Iraq\", \"Syria\", \"Yemen\", \"Jordan\", \"Lebanon\", \"Palestine\", \"Israel\", \"Western Asia\", \"Egypt\", \"Morocco\", \"Algeria\", \"Tunisia\", \"Libya\", \"Sudan\", \"North Africa\", \"Nigeria\", \"Ethiopia\", \"Kenya\", \"Ghana\", \"Tanzania\", \"Uganda\", \"Democratic Republic of the Congo\", \"South Africa\", \"Angola\", \"Mozambique\", \"Zambia\", \"Zimbabwe\", \"Cameroon\", \"Ivory Coast\", \"Senegal\", \"Mali\", \"Burkina Faso\", \"Niger\", \"Chad\", \"Somalia\", \"Rwanda\", \"Malawi\", \"Madagascar\", \"Benin\", \"Guinea\", \"Burundi\", \"South Sudan\", \"Sierra Leone\", \"Togo\", \"Liberia\", \"Central African Republic\", \"Eritrea\", \"Gambia\", \"Guinea-Bissau\", \"Lesotho\", \"Namibia\", \"Botswana\", \"Gabon\", \"Mauritania\", \"Congo\", \"Eswatini\", \"Djibouti\", \"Comoros\", \"Sao Tome and Principe\", \"Cabo Verde\", \"Equatorial Guinea\", \"Sub-Saharan Africa\", \"Brazil\", \"Mexico\", \"Argentina\", \"Colombia\", \"Peru\", \"Venezuela\", \"Ecuador\", \"Chile\", \"Bolivia\", \"Paraguay\", \"Uruguay\", \"Latin America\", \"Guatemala\", \"Honduras\", \"Nicaragua\", \"El Salvador\", \"Costa Rica\", \"Panama\", \"Belize\", \"Central America\", \"Haiti\", \"Dominican Republic\", \"Cuba\", \"Jamaica\", \"Caribbean\", \"Papua New Guinea\", \"Fiji\", \"Solomon Islands\", \"Vanuatu\", \"Samoa\", \"Kiribati\"]",
                     validatorClassDescriptor = FILTER,
+                    visible = false,
+                )
+                customScreen(
+                    id = "newx.content.blocked_account_locations.manage",
+                    strings = settingStrings("piko_newx_account_location_title", summary = "piko_newx_account_location_summary"),
+                    order = 401,
+                    fragmentClassDescriptor = PICKER_FRAGMENT,
+                )
+                customScreen(
+                    id = "newx.content.hidden_stats",
+                    strings = settingStrings("piko_newx_hidden_stats_title", summary = "piko_newx_hidden_stats_summary"),
+                    order = 402,
+                    fragmentClassDescriptor = STATS_FRAGMENT,
                 )
             }
         }
